@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Model AI Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Styles */
+        :root {
+            --background-dark: #121212;
+            --surface-dark: #1e1e1e;
+            --primary-accent: #f59e0b;
+            --text-light: #e0e0e0;
+            --text-dark: #1a1a1a;
+            --hover-dark: #2a2a2a;
+        }
+        .dark { background-color: var(--background-dark); color: var(--text-light); }
+        .light { background-color: #f5f5f5; color: var(--text-dark); }
+        .chat-bubble { max-width: 80%; word-wrap: break-word; }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--primary-accent);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* Collapsible Hover-based Side Panel */
+        #conversations-container {
+            width: 68px; /* Slightly wider for better icon spacing */
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+        }
+        #conversations-container:hover { width: 256px; /* 16rem */ }
+        #conversations-panel { min-width: 256px; }
+        .sidebar-icon { min-width: 68px; }
+        .sidebar-text {
+            opacity: 0;
+            transition: opacity 0.2s ease-in-out;
+            white-space: nowrap;
+        }
+        #conversations-container:hover .sidebar-text { opacity: 1; }
+
+        /* Drop-up Menu for Features */
+        .features-dropup {
+            bottom: 100%;
+            right: 0;
+            transform-origin: bottom right;
+            transform: scale(0.95) translateY(10px);
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .features-dropup.open {
+            transform: scale(1) translateY(0);
+            opacity: 1;
+            visibility: visible;
+        }
+    </style>
+</head>
+<body class="flex h-screen font-sans overflow-hidden">
+    <div id="app" class="flex w-full h-full relative">
+        <div id="conversations-container" class="bg-gray-800 h-full flex flex-col z-20 shadow-lg">
+            <aside id="conversations-panel" class="h-full flex flex-col p-2">
+                <div class="flex items-center justify-center sidebar-icon mb-4 pt-2">
+                    <img src="https://placehold.co/40x40/f59e0b/FFFFFF?text=AI" alt="Logo" class="w-10 h-10 rounded-full">
+                </div>
+                <button id="new-conversation-btn" title="New Chat" class="w-full flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-2 rounded mb-4 transition-all duration-300">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                    <span class="sidebar-text ml-2">New Chat</span>
+                </button>
+                <h2 class="sidebar-text text-lg font-bold mb-2 px-2 text-gray-400">Conversations</h2>
+                <div id="conversation-list" class="flex-grow overflow-y-auto"></div>
+            </aside>
+        </div>
+
+        <main class="flex-1 flex flex-col bg-gray-900">
+            <header class="flex items-center justify-between p-4 border-b border-gray-700">
+                <h1 id="chat-title" class="text-lg font-bold truncate">New Chat</h1>
+                <div class="flex items-center space-x-4">
+                    <div class="relative">
+                        <button id="model-selector-btn" class="flex items-center bg-gray-800 p-2 rounded">
+                            <span id="current-model-name">gemini-2.5-flash</span>
+                            <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <div id="model-selector-dropdown" class="absolute right-0 mt-2 w-64 bg-gray-800 rounded-md shadow-lg hidden z-10"></div>
+                    </div>
+                    <button id="theme-toggle" title="Toggle Theme" class="text-white">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                    </button>
+                </div>
+            </header>
+
+            <div id="chat-window" class="flex-1 p-4 overflow-y-auto"></div>
+
+            <footer class="p-4 border-t border-gray-700">
+                <div class="relative flex items-center">
+                    <div class="relative">
+                        <button id="upload-menu-btn" class="p-2 rounded-full hover:bg-gray-700 mr-2">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        </button>
+                        <div id="upload-popover" class="absolute bottom-full mb-2 w-48 bg-gray-700 rounded-md shadow-lg hidden">
+                            <a href="#" id="upload-image-link" class="flex items-center px-4 py-2 text-sm text-gray-300 hover:bg-gray-600 rounded-t-md">Upload Image</a>
+                            <a href="#" id="upload-doc-link" class="flex items-center px-4 py-2 text-sm text-gray-300 hover:bg-gray-600 rounded-b-md">Upload Document</a>
+                        </div>
+                    </div>
+                    <input type="file" id="image-upload-input" class="hidden" accept="image/png, image/jpeg">
+                    <input type="file" id="doc-upload-input" class="hidden" accept=".pdf">
+
+                    <textarea id="chat-input" class="w-full bg-gray-800 rounded-md p-2 pr-28 text-white resize-none" placeholder="Type a message..." rows="1"></textarea>
+                    
+                    <div class="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center">
+                        <div class="relative">
+                            <button id="features-btn" class="p-2 rounded-full hover:bg-gray-700 mr-2">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M12 5l7 7-7 7"></path></svg>
+                            </button>
+                            <div id="features-dropup" class="features-dropup absolute w-64 bg-gray-700 rounded-md shadow-lg p-4 space-y-4">
+                                <label class="flex items-center justify-between text-white"><input type="radio" name="feature-select" id="web-search-toggle" class="form-radio h-5 w-5 text-amber-500 bg-gray-800 border-gray-600"><span>Web Search</span></label>
+                                <label class="flex items-center justify-between text-white"><input type="radio" name="feature-select" id="deep-research-toggle" class="form-radio h-5 w-5 text-amber-500 bg-gray-800 border-gray-600"><span>Deep Research</span></label>
+                                <label class="flex items-center justify-between text-white"><input type="radio" name="feature-select" id="create-image-toggle" class="form-radio h-5 w-5 text-amber-500 bg-gray-800 border-gray-600"><span>Create Image</span></label>
+                            </div>
+                        </div>
+                        <button id="send-btn" class="bg-amber-500 hover:bg-amber-600 text-white font-bold p-2 rounded-full">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            </footer>
+        </main>
+    </div>
+
+    <div id="modal-overlay" class="fixed inset-0 bg-black bg-opacity-75 hidden z-30"></div>
+    <div id="pdf-viewer-modal" class="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-gray-800 p-6 rounded-lg shadow-xl hidden z-40 w-11/12 md:w-3/4 h-3/4 flex flex-col"></div>
+
+    <div id="loading-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="loader"></div><span id="loading-text" class="ml-4 text-white text-lg">Thinking...</span>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- CONFIGURATION ---
+            // ** IMPORTANT **: PASTE YOUR CLOUDFLARE PROXY URL HERE
+            // This should be the full URL to your Cloudflare worker, which should be configured to
+            // forward requests to 'https://api.zeroregai.com/v1'.
+            // Using your own proxy is the only reliable way to solve CORS errors.
+            // Example: const API_BASE_URL = 'https://my-worker.my-account.workers.dev';
+            // This tells your worker to forward requests to the correct ZeroRegAI API.
+           // This is the new, correct URL for your specialized worker
+const API_BASE_URL = 'https://zero-reg-ai-proxy.aetherion0768.workers.dev';
+            // --- STATE MANAGEMENT ---
+            let state = {
+                conversations: {},
+                activeConversationId: null,
+                currentModel: 'gemini-2.5-flash',
+                activeFeature: null, // 'web-search', 'deep-research', 'create-image'
+                memories: [],
+            };
+
+            const models = [
+                { id: 'mistral-7b-instruct', name: 'Mistral 7B Instruct', logo: 'https://placehold.co/20x20/FF4A00/FFFFFF?text=M' },
+                { id: 'mixtral-8x7b-instruct', name: 'Mixtral 8x7B Instruct', logo: 'https://placehold.co/20x20/FF4A00/FFFFFF?text=M' },
+                { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', logo: 'https://placehold.co/20x20/4285F4/FFFFFF?text=G' },
+                { id: 'claude-latest', name: 'Claude Latest', logo: 'https://placehold.co/20x20/D97706/FFFFFF?text=C' },
+                { id: 'openai-o4', name: 'OpenAI o4', logo: 'https://placehold.co/20x20/10A37F/FFFFFF?text=O' },
+            ];
+
+            // --- DOM ELEMENTS ---
+            const dom = {
+                chatWindow: document.getElementById('chat-window'),
+                chatInput: document.getElementById('chat-input'),
+                sendBtn: document.getElementById('send-btn'),
+                conversationList: document.getElementById('conversation-list'),
+                newConversationBtn: document.getElementById('new-conversation-btn'),
+                modelSelectorBtn: document.getElementById('model-selector-btn'),
+                modelSelectorDropdown: document.getElementById('model-selector-dropdown'),
+                currentModelName: document.getElementById('current-model-name'),
+                loadingOverlay: document.getElementById('loading-overlay'),
+                loadingText: document.getElementById('loading-text'),
+                themeToggle: document.getElementById('theme-toggle'),
+                chatTitle: document.getElementById('chat-title'),
+                uploadMenuBtn: document.getElementById('upload-menu-btn'),
+                uploadPopover: document.getElementById('upload-popover'),
+                uploadImageLink: document.getElementById('upload-image-link'),
+                uploadDocLink: document.getElementById('upload-doc-link'),
+                imageUploadInput: document.getElementById('image-upload-input'),
+                docUploadInput: document.getElementById('doc-upload-input'),
+                featuresBtn: document.getElementById('features-btn'),
+                featuresDropup: document.getElementById('features-dropup'),
+                featureToggles: document.querySelectorAll('input[name="feature-select"]'),
+            };
+
+            // --- INDEXEDDB SETUP ---
+            let db;
+            function initDB() {
+                const request = indexedDB.open('ChatMemoriesDB', 1);
+                request.onerror = (event) => console.error("Database error:", event.target.errorCode);
+                request.onsuccess = (event) => {
+                    db = event.target.result;
+                    getMemoriesFromDB();
+                };
+                request.onupgradeneeded = (event) => {
+                    let db = event.target.result;
+                    if (!db.objectStoreNames.contains('memories')) {
+                        db.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+            }
+
+            // --- INITIALIZATION ---
+            function init() {
+                initDB();
+                loadStateFromLocalStorage();
+                populateModelSelector();
+                renderConversationList();
+                if (!state.activeConversationId || !state.conversations[state.activeConversationId]) {
+                    createNewConversation();
+                } else {
+                    loadConversation(state.activeConversationId);
+                }
+                updateUI();
+                setupEventListeners();
+                initTheme();
+            }
+
+            // --- LOCAL STORAGE (for conversations) ---
+            function saveStateToLocalStorage() { localStorage.setItem('aiChatState', JSON.stringify(state)); }
+            function loadStateFromLocalStorage() {
+                const savedState = localStorage.getItem('aiChatState');
+                if (savedState) {
+                    state = { ...state, ...JSON.parse(savedState), memories: state.memories };
+                }
+            }
+            
+            // --- THEME ---
+            function initTheme() {
+                const savedTheme = localStorage.getItem('theme') || 'dark';
+                document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+            }
+            function toggleTheme() {
+                document.documentElement.classList.toggle('dark');
+                localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            }
+
+            // --- UI RENDERING & HELPERS ---
+            function updateUI() {
+                dom.currentModelName.textContent = models.find(m => m.id === state.currentModel)?.name || state.currentModel;
+                const activeConvo = state.conversations[state.activeConversationId];
+                dom.chatTitle.textContent = activeConvo ? activeConvo.title : 'New Chat';
+            }
+
+            function renderConversationList() {
+                dom.conversationList.innerHTML = '';
+                Object.values(state.conversations).sort((a,b) => b.timestamp - a.timestamp).forEach(convo => {
+                    const convoDiv = document.createElement('div');
+                    convoDiv.className = `p-2 rounded cursor-pointer mb-2 flex items-center ${convo.id === state.activeConversationId ? 'bg-amber-600' : 'hover:bg-gray-700'}`;
+                    convoDiv.dataset.id = convo.id;
+                    convoDiv.innerHTML = `<span class="sidebar-text truncate">${convo.title}</span>`;
+                    convoDiv.addEventListener('click', () => loadConversation(convo.id));
+                    dom.conversationList.appendChild(convoDiv);
+                });
+            }
+
+            function loadConversation(id) {
+                state.activeConversationId = id;
+                dom.chatWindow.innerHTML = '';
+                const conversation = state.conversations[id];
+                if (conversation) {
+                    conversation.messages.forEach(addMessageToChat);
+                    state.currentModel = conversation.model;
+                }
+                updateUI();
+                saveStateToLocalStorage();
+                renderConversationList();
+                dom.chatWindow.scrollTop = dom.chatWindow.scrollHeight;
+            }
+            
+            function createNewConversation() {
+                const newId = `convo-${Date.now()}`;
+                state.conversations[newId] = { id: newId, title: 'New Chat', messages: [], model: state.currentModel, timestamp: Date.now() };
+                state.activeConversationId = newId;
+                loadConversation(newId);
+            }
+
+            function addMessageToChat({ role, content }) {
+                const messageWrapper = document.createElement('div');
+                messageWrapper.className = `flex mb-4 ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+                const contentDiv = document.createElement('div');
+                contentDiv.className = `chat-bubble p-3 rounded-lg ${role === 'user' ? 'bg-amber-500 text-white' : 'bg-gray-700'}`;
+                contentDiv.innerHTML = content; // Use innerHTML to render images
+                messageWrapper.appendChild(contentDiv);
+                dom.chatWindow.appendChild(messageWrapper);
+                dom.chatWindow.scrollTop = dom.chatWindow.scrollHeight;
+            }
+            
+            function showLoading(text = 'Thinking...') {
+                dom.loadingText.textContent = text;
+                dom.loadingOverlay.classList.remove('hidden');
+            }
+            function hideLoading() { dom.loadingOverlay.classList.add('hidden'); }
+
+            // --- EVENT LISTENERS ---
+            function setupEventListeners() {
+                dom.sendBtn.addEventListener('click', handleSendMessage);
+                dom.chatInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); }
+                });
+                dom.newConversationBtn.addEventListener('click', createNewConversation);
+                dom.modelSelectorBtn.addEventListener('click', (e) => { e.stopPropagation(); dom.modelSelectorDropdown.classList.toggle('hidden'); });
+                dom.themeToggle.addEventListener('click', toggleTheme);
+                
+                // Popovers and Dropups
+                dom.uploadMenuBtn.addEventListener('click', (e) => { e.stopPropagation(); dom.uploadPopover.classList.toggle('hidden'); });
+                dom.featuresBtn.addEventListener('click', (e) => { e.stopPropagation(); dom.featuresDropup.classList.toggle('open'); });
+                document.addEventListener('click', () => {
+                    dom.uploadPopover.classList.add('hidden');
+                    dom.featuresDropup.classList.remove('open');
+                    dom.modelSelectorDropdown.classList.add('hidden');
+                });
+                [dom.uploadPopover, dom.featuresDropup, dom.modelSelectorDropdown].forEach(el => el.addEventListener('click', e => e.stopPropagation()));
+
+                // File Uploads
+                dom.uploadImageLink.addEventListener('click', (e) => { e.preventDefault(); dom.imageUploadInput.click(); });
+                dom.uploadDocLink.addEventListener('click', (e) => { e.preventDefault(); dom.docUploadInput.click(); });
+                dom.imageUploadInput.addEventListener('change', handleImageUpload);
+
+                // Feature Toggles
+                dom.featureToggles.forEach(toggle => {
+                    toggle.addEventListener('change', () => {
+                        if (toggle.checked) {
+                            state.activeFeature = toggle.id.replace('-toggle', '');
+                        }
+                    });
+                });
+            }
+
+            // --- CORE LOGIC ---
+            async function handleSendMessage() {
+                const messageText = dom.chatInput.value.trim();
+                if (!messageText) return;
+
+                if (API_BASE_URL === 'YOUR_CLOUDFLARE_WORKER_URL_HERE') {
+                    addMessageToChat({ role: 'assistant', content: "Error: Please configure your Cloudflare proxy URL in the script's `API_BASE_URL` constant." });
+                    return;
+                }
+
+                const userMessage = { role: 'user', content: messageText };
+                addMessageToChat(userMessage);
+                
+                const conversation = state.conversations[state.activeConversationId];
+                conversation.messages.push(userMessage);
+                if (conversation.title === 'New Chat') {
+                    conversation.title = messageText.substring(0, 25) + (messageText.length > 25 ? '...' : '');
+                    renderConversationList();
+                }
+                
+                dom.chatInput.value = '';
+                saveStateToLocalStorage();
+                showLoading();
+
+                const messagesWithMemory = [...conversation.messages];
+                if (state.memories.length > 0) {
+                    const memoryContent = "Remember these permanent facts about me: \n" + state.memories.map(m => `- ${m.text}`).join("\n");
+                    messagesWithMemory.unshift({ role: 'system', content: memoryContent });
+                }
+
+                try {
+                    const response = await callApi({ model: state.currentModel, messages: messagesWithMemory });
+                    const modelResponse = { role: 'assistant', content: response.choices[0].message.content };
+                    addMessageToChat(modelResponse);
+                    conversation.messages.push(modelResponse);
+                    saveStateToLocalStorage();
+                } catch (error) {
+                    console.error('API Error:', error);
+                    addMessageToChat({ role: 'assistant', content: `Error: ${error.message}. Please check your proxy URL and network.` });
+                } finally {
+                    hideLoading();
+                }
+            }
+
+            async function callApi({ model, messages }) {
+                const options = {
+                    web_search: state.activeFeature === 'web-search',
+                    deep_research: state.activeFeature === 'deep-research',
+                };
+                
+                if (state.activeFeature === 'create-image') {
+                    return { choices: [{ message: { content: `Simulating image generation for: "${messages[messages.length - 1].content}"` } }] };
+                }
+
+                const response = await fetch(`${API_BASE_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model, messages, options })
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(errorText || `HTTP error! status: ${response.status}`);
+                }
+                
+                const textResponse = await response.text();
+                try {
+                    return JSON.parse(textResponse);
+                } catch (e) {
+                    console.error("Failed to parse JSON:", textResponse);
+                    throw new Error("Received an invalid JSON response from the proxy.");
+                }
+            }
+
+            // --- MODEL SELECTOR ---
+            function populateModelSelector() {
+                dom.modelSelectorDropdown.innerHTML = '';
+                models.forEach(model => {
+                    const item = document.createElement('a');
+                    item.href = '#';
+                    item.className = 'flex items-center px-4 py-2 text-sm text-gray-300 hover:bg-gray-600';
+                    item.dataset.modelId = model.id;
+                    item.innerHTML = `<img src="${model.logo}" alt="${model.name} logo" class="w-5 h-5 mr-3"><span>${model.name}</span>`;
+                    item.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        state.currentModel = model.id;
+                        if(state.activeConversationId) {
+                            state.conversations[state.activeConversationId].model = model.id;
+                        }
+                        updateUI();
+                        saveStateToLocalStorage();
+                        dom.modelSelectorDropdown.classList.add('hidden');
+                    });
+                    dom.modelSelectorDropdown.appendChild(item);
+                });
+            }
+
+            // --- FILE HANDLING ---
+            function handleImageUpload(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const imageHtml = `<img src="${e.target.result}" class="max-w-xs rounded-lg" alt="User upload">`;
+                    const userMessage = { role: 'user', content: imageHtml };
+                    addMessageToChat(userMessage);
+                    state.conversations[state.activeConversationId].messages.push(userMessage);
+                    saveStateToLocalStorage();
+                };
+                reader.readAsDataURL(file);
+                dom.uploadPopover.classList.add('hidden');
+            }
+
+            // --- MEMORIES (INDEXEDDB) ---
+            function getMemoriesFromDB() {
+                if (!db) return;
+                const transaction = db.transaction(['memories'], 'readonly');
+                const store = transaction.objectStore('memories');
+                const allRecords = store.getAll();
+                allRecords.onsuccess = () => { state.memories = allRecords.result; };
+            }
+            
+            // --- Init App ---
+            init();
+        });
+    </script>
+</body>
+</html>
