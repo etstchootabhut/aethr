@@ -497,7 +497,7 @@
                     `;
                     
                     menuBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
+                        e.stopPropagation(); // <-- FIX: Prevents sidebar from closing
                         document.querySelectorAll('.conversation-menu').forEach(m => m.classList.add('hidden'));
                         menuDropdown.classList.toggle('hidden');
                     });
@@ -1162,4 +1162,4 @@
         });
     </script>
 </body>
-</html>
+</ht
